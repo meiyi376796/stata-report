@@ -1,0 +1,3 @@
+python-docx
+lxml
+Pillow>=8.0
