@@ -5,7 +5,7 @@
 ## 环境要求与依赖
 
 - Python 3.9 及以上；命令中的 `python` 指已安装依赖的解释器命令（部分环境为 `python3`）。
-- 已安装并授权、支持批处理运行的 Stata。
+- 已安装、已授权且支持批处理运行的 Stata。
 - 依赖清单见 `<SKILL_DIR>/requirements.txt`，各命令的标准库与第三方依赖分工见 `SKILL.md` 的“依赖”小节。安装命令：
 
 ```bash
@@ -36,12 +36,12 @@ curl -L -o DejaVuSansMono-Bold.ttf https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf
 
 ## 命令示例
 
-以下命令在项目工作目录下执行（`analysis.do` 在 `clear all` 后包含 `log using "run.smcl", replace`）：
+以下命令在项目工作目录下执行，其中 `analysis.do` 需在 `clear all` 后包含 `log using "run.smcl", replace`：
 
 ```bash
 # Stata 批处理
 python "<SKILL_DIR>/scripts/stata_batch.py" --list
-python "<SKILL_DIR>/scripts/stata_batch.py" "analysis.do" --exe "可选的可执行文件路径"
+python "<SKILL_DIR>/scripts/stata_batch.py" "analysis.do"
 
 # 样式参数导出与 Word 检查
 python "<SKILL_DIR>/scripts/docx_style.py" measure "基准.docx" -o style.json
@@ -74,7 +74,6 @@ stata-report/
 ├── README.md
 ├── LICENSE
 ├── requirements.txt
-├── .gitignore
 ├── scripts/
 │   ├── stata_batch.py
 │   ├── smcl_preview.py

@@ -2,10 +2,11 @@
 
 ## 1. `stata_batch.py` 运行行为
 
-- 参数：`--exe` 指定 Stata 可执行文件路径；`--cwd` 指定工作目录（默认 `.do` 所在目录）；`--timeout` 指定超时秒数（默认 600，须大于 0）；`--list` 列出探测到的可执行文件并退出（找到时逐行输出路径并返回 `0`，未找到时输出 `NOTE:` 并返回 `2`）。
-- 临时 wrapper 的行为：在 `log using` 行前补入 `capture log close`（若前 4 行内没有 `log close`），文件末尾补入 `capture log close`；wrapper 以无 BOM 的 UTF-8 编码写入，执行结束后删除该临时文件。
+- 参数：`--exe` 指定 Stata 可执行文件路径；`--cwd` 指定工作目录（默认 `.do` 所在目录）；`--timeout` 指定超时秒数（默认 600，须大于 0）；`--list` 列出探测到的可执行文件并退出（找到时逐行输出路径并返回 `0`，未找到时输出 `NOTE:` 并返回 `2`）。显式 `--exe` 路径无效时输出 `ERROR:` 并返回 `2`。
+- 可执行文件选择：仅发现一个候选时自动使用；发现多个候选且未指定 `--exe` 时返回退出码 `2` 并在错误输出中列出候选，也可通过 `--list` 主动查看，确认后用 `--exe` 指定。
+- 临时包装脚本（wrapper）的行为：在 `log using` 行前补入 `capture log close`（若前 4 行内没有 `log close`），文件末尾补入 `capture log close`；wrapper 以无 BOM 的 UTF-8 编码写入，执行结束后删除该临时文件。
 - 输出文件：
-  - `<do文件名>.batch.log`：由 wrapper 批处理日志重命名得到，每次运行覆盖同名文件；
+  - `<do文件名>.batch.log`：由包装脚本的批处理日志重命名得到，每次运行覆盖同名文件；
   - 用户 `.do` 内 `log using` 生成的 `.smcl` 或 `.log` 日志文件。
 - 终端输出字段：
   - 标准输出：`LOG: <路径>`（当前运行中新增或更新的日志，`.smcl` 在前）、`BATCH_LOG: <路径>`（批处理日志路径）、`STATUS: OK`、`STATUS: FAILED` 或 `STATUS: TIMEOUT`；
@@ -14,19 +15,19 @@
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | wrapper 批处理日志包含 `end of do-file`，且全部相关日志中未发现 `r()` 错误行 |
+| 0 | 包装脚本生成的批处理日志包含 `end of do-file`，且全部相关日志中未发现 `r()` 错误行 |
 | 1 | 日志中出现 `r()` 错误，或缺少 `end of do-file` 标记 |
 | 2 | 未找到 Stata 可执行文件、`.do` 文件不存在、文件读写失败、参数有误或子进程启动失败 |
 | 3 | 超过 `--timeout` 指定时间 |
 
 ## 2. 图形界面运行交接
 
-未找到 Stata 可执行文件、子进程启动失败（退出码 `2`）或选择手动运行时，按以下步骤交接：
+标准探测与自定义路径确认均未获得可用 Stata、子进程启动失败（退出码 `2`）或选择手动运行时，按以下步骤交接：
 
 1. 将 `.do` 文件放在数据所在目录，或在文件内设置 `cd`（路径使用正斜杠 `/`）。
 2. `.do` 末尾省略 `exit, STATA`（该命令会终止 Stata 进程，使后续日志关闭命令失效）；需要 `.smcl` 文件时，在 `clear all` 之后写入 `log using "run.smcl", replace`（`.smcl` 后缀默认写入控制码）。
 3. 用户在 Stata 图形界面的 Do-file 编辑器中整段运行（Windows `Ctrl+D`，macOS `Cmd+D`）。
-4. 用户提供生成的日志文件路径后继续后续报告步骤。
+4. 用户提供生成的日志文件路径后，继续报告编写与核对。
 
 ## 3. 结果图形的三种来源
 
@@ -104,13 +105,16 @@
 putexcel set model_stats.xlsx, replace
 putexcel A1 = ("name") B1 = ("value")
 putexcel A2 = ("N") B2 = (e(N))
-putexcel A3 = matrix(e(b)), names
-capture putexcel A4 = ("r2") B4 = (e(r2))
-capture putexcel A5 = ("r2_p") B5 = (e(r2_p))
-capture putexcel A6 = ("r2_w") B6 = (e(r2_w))
+putexcel D1 = matrix(e(b)), names
+capture confirm scalar e(r2)
+if !_rc putexcel A4 = ("r2") B4 = (e(r2))
+capture confirm scalar e(r2_p)
+if !_rc putexcel A5 = ("r2_p") B5 = (e(r2_p))
+capture confirm scalar e(r2_w)
+if !_rc putexcel A6 = ("r2_w") B6 = (e(r2_w))
 ```
 
-- `putexcel` 同一行同时写入字符串常量与标量表达式时，标量表达式用括号包裹（如 `B2 = (e(N))`），避免 Stata 解析器将后续单元格标识符并入字符串运算而报 `r(111)`；矩阵写入使用 `= matrix(...)` 格式，外层不加括号。
-- 标量字段按模型选择：OLS 为 `e(r2)`，Logit/Probit 为 `e(r2_p)`，固定效应面板为 `e(r2_w)`；使用 `capture` 跳过当前模型未返回的标量。
+- `putexcel` 同一行同时写入字符串常量与标量表达式时，标量表达式用括号包裹（如 `B2 = (e(N))`），避免 Stata 解析器将后续单元格标识符并入字符串运算而报 `r(111)`；矩阵写入使用 `= matrix(...)` 格式，外层不加括号。示例将矩阵放在 `D1` 起始的区域，避免覆盖 `A`/`B` 列的标量。
+- 标量字段按模型选择：OLS 为 `e(r2)`，Logit/Probit 为 `e(r2_p)`，固定效应面板为 `e(r2_w)`；导出前用 `capture confirm scalar` 检查标量是否存在，仅在存在时写入，避免留下无值的标签。
 - 返回 `r()` 结果的命令（如 `estat`、`test`）在运行下一条估计命令前，通过 `return list` 查看返回值并导出所需标量。
-- Python 读取 `.xlsx` 需 `openpyxl`；比对时按报告使用的小数位精度四舍五入，`p=0.0000` 在正文中写为 `p<0.001`。
+- Python 读取 `.xlsx` 需 `openpyxl`；比对时按报告保留的小数位四舍五入，`p=0.0000` 在正文中写为 `p<0.001`。

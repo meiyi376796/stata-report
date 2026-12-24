@@ -62,7 +62,10 @@ def find_stata(extra: str | None = None) -> list[str]:
         for p in sorted(glob.glob(pat)):
             if os.path.isfile(p) and p not in out:
                 out.append(p)
-    return out
+    dedup: dict[str, str] = {}
+    for p in out:
+        dedup.setdefault(os.path.normcase(os.path.realpath(p)), p)
+    return list(dedup.values())
 
 
 def read_do(path: Path) -> str:
@@ -126,6 +129,10 @@ def main() -> int:
     ap.add_argument("--list", action="store_true", help="List discovered Stata executables and exit")
     args = ap.parse_args()
 
+    if args.exe and not Path(args.exe).expanduser().is_file():
+        print(f"ERROR: --exe path is not an existing file: {args.exe}", file=sys.stderr)
+        return 2
+
     if args.list:
         exes = find_stata(args.exe)
         if exes:
@@ -147,6 +154,11 @@ def main() -> int:
     if not exes:
         print("ERROR: Stata executable not found; specify --exe or run in Stata GUI.", file=sys.stderr)
         return 2
+    if len(exes) > 1 and not args.exe:
+        print("ERROR: Multiple Stata executables found; specify one with --exe:", file=sys.stderr)
+        for e in exes:
+            print(f"  {e}", file=sys.stderr)
+        return 2
 
     do_dir = do.parent
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else do_dir
@@ -160,7 +172,7 @@ def main() -> int:
         fd, wname = tempfile.mkstemp(prefix="stata_wrap_", suffix=".do", dir=str(do_dir))
         os.close(fd)
         wrap = Path(wname)
-        wrap.write_text(make_wrapper(text), encoding="utf-8", newline="\n")
+        wrap.write_bytes(make_wrapper(text).encode("utf-8"))
         batch_log = cwd / f"{do.stem}.batch.log"
         wrapper_stem = wrap.stem
 

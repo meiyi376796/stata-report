@@ -38,17 +38,19 @@ python "<SKILL_DIR>/scripts/docx_style.py" check "报告.docx"
 
 ## Stata 执行方式
 
-本机可执行 Stata 时运行批处理脚本：
+本机可运行 Stata 时，使用批处理脚本：
 
 ```bash
 python "<SKILL_DIR>/scripts/stata_batch.py" --list
-python "<SKILL_DIR>/scripts/stata_batch.py" "analysis.do" --exe "可选的可执行文件路径"
+python "<SKILL_DIR>/scripts/stata_batch.py" "analysis.do"
 ```
 
 - 退出码 `0` 表示批处理完成且日志无 `r()` 错误；`1` 表示存在 `r()` 错误或未完成批处理；`2` 表示未找到可执行文件或 `.do` 文件、文件读写失败、参数有误或子进程启动失败；`3` 表示超时。标准输出通过 `STATUS:`、`BATCH_LOG:` 和 `LOG:` 字段给出结果状态与日志路径。
 - Stata 在发生 `r()` 错误时进程退出码仍可能为 `0`，执行状态以日志扫描结果为准。Windows 参数为 `/e`，macOS 与 Linux 参数为 `-b`。
 - `stata_batch.py` 保留 `<do文件名>.batch.log`（纯文本日志）以及 `.do` 内 `log using` 指定的日志文件。需要结果窗口截图时，在 `.do` 的 `clear all` 之后设置 `log using "run.smcl", replace`，该后缀保存包含排版控制码的 SMCL 日志。
-- 未找到 Stata 可执行文件或子进程启动失败（退出码 `2`）时，将 `.do` 文件交由用户在 Stata 图形界面中运行。`.do` 末尾省略 `exit, STATA`，以便文件末尾的日志关闭命令正常执行；用户运行完成后提供日志文件路径。
+- 标准探测未找到 Stata 时，先查找并确认自定义安装路径，通过 `--exe` 指定后重试；仍无法确认或子进程启动失败（退出码 `2`）时，将 `.do` 文件交由用户在 Stata 图形界面中运行。`.do` 末尾省略 `exit, STATA`，以便文件末尾的日志关闭命令正常执行；用户运行完成后提供日志文件路径。
+
+批处理参数与图形界面交接步骤见 `notes/stata-batch-and-screenshots.md`。
 
 ## 报告文档与图形来源
 
