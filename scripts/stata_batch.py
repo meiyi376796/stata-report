@@ -62,6 +62,39 @@ def find_stata(extra: str | None = None) -> list[str]:
         for p in sorted(glob.glob(pat)):
             if os.path.isfile(p) and p not in out:
                 out.append(p)
+
+    # Windows fallback: resolve Stata Start Menu shortcuts (.lnk) for custom install paths
+    if sys.platform.startswith("win") and not out:
+        ps = (
+            "$sh = New-Object -ComObject WScript.Shell; "
+            "$roots = @("
+            "(Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs'), "
+            "(Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs')"
+            "); "
+            "foreach ($r in $roots) { "
+            "  if (Test-Path $r) { "
+            "    Get-ChildItem -Path $r -Recurse -Filter '*Stata*.lnk' -ErrorAction SilentlyContinue | "
+            "    ForEach-Object { try { $t = $sh.CreateShortcut($_.FullName).TargetPath; if ($t) { Write-Output $t } } catch {} } "
+            "  } "
+            "}"
+        )
+        try:
+            cp = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps],
+                capture_output=True, text=True, timeout=10,
+            )
+            for line in cp.stdout.splitlines():
+                cand = line.strip()
+                if (
+                    cand
+                    and os.path.isfile(cand)
+                    and re.search(r"stata[^\\/]*\.exe$", cand, flags=re.I)
+                    and cand not in out
+                ):
+                    out.append(cand)
+        except Exception:
+            pass
+
     return out
 
 

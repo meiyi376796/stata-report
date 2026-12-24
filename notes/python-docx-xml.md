@@ -113,3 +113,16 @@ for aext in inline.xpath(".//a:xfrm/a:ext"):
 
 - 原生公式通过 `docx.oxml.parse_xml` 插入 OMML 元素：行内公式用 `<m:oMath>`，独立公式段用 `<m:oMathPara>`（命名空间 `http://schemas.openxmlformats.org/officeDocument/2006/math`）。
 - 跨 run 文本替换：先合并段落内全部 `w:t` 文本定位起止偏移，再映射回对应 `w:t` 节点修改各自文本，保留各 run 的 `w:rPr` 格式；修改后的 `w:t` 设 `xml:space="preserve"`。
+
+## 6. 三线表荧光笔高亮与文件占用容错
+
+- 三线表中需要突出显示的关键统计量、P 值或最终假设判断，可在单元格 run 上同时设置加粗与黄色荧光笔高亮：
+
+```python
+from docx.enum.text import WD_COLOR_INDEX
+
+run.bold = True
+run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+```
+
+- Windows 下若目标 `.docx` 正被 Word/WPS 打开，直接覆盖保存会触发 `PermissionError`。构建脚本应捕获该异常，提示用户关闭旧文件或自动写入带版本号的新文件名（如 `报告_v2.docx`），交付前再清理旧版。

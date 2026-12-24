@@ -613,13 +613,22 @@ class Renderer:
         self.stroke_bold = max(1, round(font_px / 27))
 
         rp = str(Path(font_path).expanduser()) if font_path else str(Path.cwd() / "DejaVuSansMono.ttf")
+        bp = None
+        if not os.path.isfile(rp) and not font_path and sys.platform.startswith("win"):
+            win_consola = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "consola.ttf")
+            if os.path.isfile(win_consola):
+                rp = win_consola
+                win_consolab = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "consolab.ttf")
+                if os.path.isfile(win_consolab):
+                    bp = win_consolab
         if not os.path.isfile(rp):
             raise FontNotFoundError(
                 f"Font file not found: {rp}. Download DejaVuSansMono.ttf to the working directory "
                 "or specify its path via --font."
             )
-        bp_candidate = str(Path(rp).parent / (Path(rp).stem + "-Bold.ttf"))
-        bp = bp_candidate if os.path.isfile(bp_candidate) else rp
+        if bp is None:
+            bp_candidate = str(Path(rp).parent / (Path(rp).stem + "-Bold.ttf"))
+            bp = bp_candidate if os.path.isfile(bp_candidate) else rp
 
         self.reg = ImageFont.truetype(rp, font_px, index=0)
         self.bold_font = ImageFont.truetype(bp, font_px, index=0) if bp != rp else self.reg
@@ -908,10 +917,10 @@ def main() -> int:
         return picked
 
     try:
-        jobs: list[tuple[str, list[Line], str, list[str], object]] = []
+        jobs: list[tuple[str, list[Line], str, list[str], object, list[list[float]]]] = []
         if args.plan:
             try:
-                raw_plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+                raw_plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
             except (OSError, UnicodeError, json.JSONDecodeError) as e:
                 print(f"ERROR: Cannot read plan JSON: {e}", file=sys.stderr)
                 return 2
@@ -941,6 +950,19 @@ def main() -> int:
                     raise PlanError(f"Plan item {k}: 'out' must be a string")
                 if item.get("title") is not None and not isinstance(item["title"], str):
                     raise PlanError(f"Plan item {k}: 'title' must be a string")
+                raw_boxes = item.get("boxes") or []
+                if not isinstance(raw_boxes, list):
+                    raise PlanError(f"Plan item {k}: 'boxes' must be a list of [x0, y0, x1, y1] coordinates")
+                boxes: list[list[float]] = []
+                for b in raw_boxes:
+                    if (
+                        not isinstance(b, list)
+                        or len(b) != 4
+                        or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b)
+                        or not (0.0 <= b[0] < b[2] <= 1.0 and 0.0 <= b[1] < b[3] <= 1.0)
+                    ):
+                        raise PlanError(f"Plan item {k}: invalid box {b!r} (expected normalized [x0, y0, x1, y1])")
+                    boxes.append([float(v) for v in b])
                 name = item.get("out") or f"fig_{k:02d}.png"
                 target = (outdir / name).resolve()
                 if target != outdir and not str(target).startswith(str(outdir) + os.sep):
@@ -954,13 +976,13 @@ def main() -> int:
                 seen_targets.add(target)
                 title = item.get("title") or " + ".join(s.title for s in picked)
                 sec_ids = picked[0].index if len(picked) == 1 else [s.index for s in picked]
-                jobs.append((name, join_units(selected), title, [u.command for u in selected if u.command], sec_ids))
+                jobs.append((name, join_units(selected), title, [u.command for u in selected if u.command], sec_ids, boxes))
         else:
             for sec in sections:
                 us = visible_units(sec)
                 for ch in chunk_units(us, args.max_lines):
                     name = f"fig_{len(jobs) + 1:02d}.png"
-                    jobs.append((name, join_units(ch), sec.title, [u.command for u in ch if u.command], sec.index))
+                    jobs.append((name, join_units(ch), sec.title, [u.command for u in ch if u.command], sec.index, []))
         if not jobs:
             raise PlanError("No command output selected to render")
     except PlanError as e:
@@ -969,13 +991,18 @@ def main() -> int:
 
     manifest = []
     try:
+        from PIL import ImageDraw
         outdir.mkdir(parents=True, exist_ok=True)
-        for name, lns, title, cmds, sec_ids in jobs:
+        for name, lns, title, cmds, sec_ids, boxes in jobs:
             target = (outdir / name).resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
             img = rnd.render(lns)
-            img.save(str(target), format="PNG")
             w, h = img.size
+            if boxes:
+                draw = ImageDraw.Draw(img)
+                for x0, y0, x1, y1 in boxes:
+                    draw.rectangle([int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h)], outline=(204, 24, 24), width=4)
+            img.save(str(target), format="PNG")
             manifest.append({"file": name, "section_index": sec_ids, "title": title, "commands": cmds,
                              "width_px": w, "height_px": h, "aspect_ratio": round(h / w, 4)})
             print(f"PNG: {name} {w}x{h}")
