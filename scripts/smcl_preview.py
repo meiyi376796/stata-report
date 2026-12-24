@@ -60,20 +60,24 @@ class Line:
             return False
         return not "".join(c[0] for c in self.cells.values() if c).strip()
 
-    def text(self) -> str:
+    def text_with_columns(self) -> tuple[str, list[int]]:
         if not self.cells and not self.rules:
-            return ""
+            return "", []
         mx = max(list(self.cells) + list(self.rules) + [-1])
-        out = []
+        out: list[tuple[str, int]] = []
         for i in range(mx + 1):
             if i in self.rules:
-                out.append(C_TEXT.get(self.rules[i], " "))
+                out.append((C_TEXT.get(self.rules[i], " "), i))
             elif i in self.cells:
                 if self.cells[i] is not None:
-                    out.append(self.cells[i][0])
+                    out.append((self.cells[i][0], i))
             else:
-                out.append(" ")
-        return "".join(out).rstrip()
+                out.append((" ", i))
+        text = "".join(ch for ch, _ in out).rstrip()
+        return text, [col for _, col in out[:len(text)]]
+
+    def text(self) -> str:
+        return self.text_with_columns()[0]
 
 
 def _brace_end(s: str, start: int) -> int:
@@ -428,6 +432,15 @@ def lines_to_text(lines: list[Line]) -> str:
     return "\n".join(l.text() for l in lines)
 
 
+def trim_blank_lines(lines: list[Line]) -> list[Line]:
+    lines = list(lines)
+    while lines and lines[0].is_blank():
+        lines.pop(0)
+    while lines and lines[-1].is_blank():
+        lines.pop()
+    return lines
+
+
 # ---------------------------------------------------------------------------
 # Log header filtering and section/unit segmentation
 # ---------------------------------------------------------------------------
@@ -471,6 +484,13 @@ class Section:
     index: int
     title: str
     units: list[Unit]
+
+
+@dataclass
+class TextHighlight:
+    line_index: int
+    start_col: int
+    end_col: int
 
 
 def split_units(lines: list[Line]) -> list[Unit]:
@@ -629,13 +649,9 @@ class Renderer:
     def font(self, bold: bool):
         return self.bold_font if bold else self.reg
 
-    def render(self, lines: list[Line]):
+    def render(self, lines: list[Line], highlights: list[TextHighlight] | None = None):
         from PIL import Image, ImageDraw
-        lines = list(lines)
-        while lines and lines[0].is_blank():
-            lines.pop(0)
-        while lines and lines[-1].is_blank():
-            lines.pop()
+        lines = trim_blank_lines(lines)
         max_col = 0
         for ln in lines:
             for c, cell in ln.cells.items():
@@ -647,6 +663,11 @@ class Renderer:
         h = max(1, 17 + len(lines) * self.line_h + 36)
         img = Image.new("RGB", (w, h), "white")
         d = ImageDraw.Draw(img)
+        for highlight in highlights or []:
+            x0 = round(21 + highlight.start_col * self.pitch)
+            x1 = round(21 + highlight.end_col * self.pitch)
+            y0 = 17 + highlight.line_index * self.line_h
+            d.rectangle([x0, y0, x1 - 1, y0 + self.line_h - 1], fill="#FFFF00")
 
         H_PART = {"h": "b", "cross": "b", "tee_top": "b", "tee_bot": "b", "tee_left": "r",
                   "tee_right": "l", "corner_tl": "r", "corner_bl": "r", "corner_tr": "l", "corner_br": "l"}
@@ -773,6 +794,40 @@ def join_units(units: list[Unit]) -> list[Line]:
     return out
 
 
+def resolve_highlights(lines: list[Line], texts: object, item_no: int) -> list[TextHighlight]:
+    if not isinstance(texts, list) or not all(isinstance(x, str) and x for x in texts):
+        raise PlanError(f"Plan item {item_no}: 'highlight' must be a list of non-empty strings")
+    if not texts:
+        return []
+    mapped = []
+    for line_index, line in enumerate(lines):
+        text, columns = line.text_with_columns()
+        if not text.startswith((". ", "> ")):
+            mapped.append((line_index, text, columns))
+
+    resolved = []
+    for value in texts:
+        hits = []
+        for line_index, text, columns in mapped:
+            start = 0
+            while (pos := text.find(value, start)) >= 0:
+                hits.append((line_index, pos, columns))
+                start = pos + 1
+        if not hits:
+            raise PlanError(f"Plan item {item_no}: highlight {value!r} was not found in result text")
+        if len(hits) > 1:
+            matches = [{"line": i + 1, "column": cols[pos] + 1, "text": lines[i].text()}
+                       for i, pos, cols in hits]
+            raise PlanError(f"Plan item {item_no}: highlight {value!r} matched {len(hits)} result locations: {matches}")
+        line_index, pos, columns = hits[0]
+        start_col = columns[pos]
+        last_col = columns[pos + len(value) - 1]
+        last_cell = lines[line_index].cells.get(last_col)
+        end_col = last_col + (2 if last_cell and last_cell[3] else 1)
+        resolved.append(TextHighlight(line_index, start_col, end_col))
+    return resolved
+
+
 def chunk_units(units: list[Unit], max_lines: int) -> list[list[Unit]]:
     if max_lines <= 0:
         return [units] if units else []
@@ -867,7 +922,7 @@ def main() -> int:
     try:
         import PIL
     except ImportError:
-        print("ERROR: Pillow is required for PNG rendering (pip install Pillow)", file=sys.stderr)
+        print("ERROR: Pillow is required for PNG rendering (pip install pillow)", file=sys.stderr)
         return 2
 
     try:
@@ -908,10 +963,10 @@ def main() -> int:
         return picked
 
     try:
-        jobs: list[tuple[str, list[Line], str, list[str], object]] = []
+        jobs: list[tuple[str, list[Line], str, list[str], object, list[TextHighlight]]] = []
         if args.plan:
             try:
-                raw_plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+                raw_plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
             except (OSError, UnicodeError, json.JSONDecodeError) as e:
                 print(f"ERROR: Cannot read plan JSON: {e}", file=sys.stderr)
                 return 2
@@ -941,6 +996,8 @@ def main() -> int:
                     raise PlanError(f"Plan item {k}: 'out' must be a string")
                 if item.get("title") is not None and not isinstance(item["title"], str):
                     raise PlanError(f"Plan item {k}: 'title' must be a string")
+                lns = trim_blank_lines(join_units(selected))
+                highlights = resolve_highlights(lns, item.get("highlight", []), k)
                 name = item.get("out") or f"fig_{k:02d}.png"
                 target = (outdir / name).resolve()
                 if target != outdir and not str(target).startswith(str(outdir) + os.sep):
@@ -954,13 +1011,13 @@ def main() -> int:
                 seen_targets.add(target)
                 title = item.get("title") or " + ".join(s.title for s in picked)
                 sec_ids = picked[0].index if len(picked) == 1 else [s.index for s in picked]
-                jobs.append((name, join_units(selected), title, [u.command for u in selected if u.command], sec_ids))
+                jobs.append((name, lns, title, [u.command for u in selected if u.command], sec_ids, highlights))
         else:
             for sec in sections:
                 us = visible_units(sec)
                 for ch in chunk_units(us, args.max_lines):
                     name = f"fig_{len(jobs) + 1:02d}.png"
-                    jobs.append((name, join_units(ch), sec.title, [u.command for u in ch if u.command], sec.index))
+                    jobs.append((name, join_units(ch), sec.title, [u.command for u in ch if u.command], sec.index, []))
         if not jobs:
             raise PlanError("No command output selected to render")
     except PlanError as e:
@@ -970,10 +1027,10 @@ def main() -> int:
     manifest = []
     try:
         outdir.mkdir(parents=True, exist_ok=True)
-        for name, lns, title, cmds, sec_ids in jobs:
+        for name, lns, title, cmds, sec_ids, highlights in jobs:
             target = (outdir / name).resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
-            img = rnd.render(lns)
+            img = rnd.render(lns, highlights)
             img.save(str(target), format="PNG")
             w, h = img.size
             manifest.append({"file": name, "section_index": sec_ids, "title": title, "commands": cmds,

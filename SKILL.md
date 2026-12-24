@@ -81,7 +81,7 @@ python "<SKILL_DIR>/scripts/smcl_preview.py" "run.smcl" -o figs
 python "<SKILL_DIR>/scripts/smcl_preview.py" "run.smcl" --check-log "analysis.batch.log"
 ```
 
-`--plan` 分块选择与合并规则、`manifest.json` 字段与统计量导出示例见 `notes/stata-batch-and-screenshots.md`；样式参数文件字段说明与 `python-docx` XML 写法见 `notes/python-docx-xml.md`。
+`--plan` 分块选择、合并与结果文本高亮规则、`manifest.json` 字段与统计量导出示例见 `notes/stata-batch-and-screenshots.md`；样式参数文件字段说明与 `python-docx` XML 写法见 `notes/python-docx-xml.md`。
 
 ## 依赖
 
