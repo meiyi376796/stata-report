@@ -1,6 +1,6 @@
 # python-docx 与 Word XML 参考
 
-`docx_style.py measure -o <路径>` 导出的 JSON 文件作为样式参数来源。以下片段对应 Word XML 的机制与写法。
+`docx_style.py measure -o <路径>` 导出的 JSON 文件作为样式参数来源。以下片段说明相关 Word XML 机制与写法。
 
 导出时解析 `docDefaults`、样式继承链与主题字体；未声明且无法继承的属性按默认值填入（如宋体、Times New Roman、12 磅），关键参数以基准文档实际格式为准。
 
@@ -34,11 +34,20 @@ def style_run(r, ascii_font, east_font, pt, bold=None, color_hex="000000"):
             del rf.attrib[qn(a)]
 ```
 
+- 加粗与黄色高亮通过 `run` 的属性按需独立设置；`clean` 不修改 `w:highlight`：
+
+```python
+from docx.enum.text import WD_COLOR_INDEX
+
+run.bold = True
+run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+```
+
 `docx_style.py clean` 在文件级执行主题属性清理：
 
 - 默认行为：清除 `document.xml`、`styles.xml`、页眉页脚 XML 中 `rFonts` 的 `asciiTheme`、`hAnsiTheme`、`eastAsiaTheme`、`cstheme` 属性；将样式表 `Heading1`–`Heading4`（按 `styleId` 或 `name` 识别）的 `w:color` 设为 `val="000000"` 并清除其他颜色属性（如 `themeColor`）。
 - `--keep-heading-color`：保留标题样式现有颜色，主题字体属性清理照常执行；基准文档使用彩色标题时指定。
-- 文件写入方式：在目标目录写入临时文件后原子替换输出路径，使用 lxml 保留命名空间前缀与 `mc:Ignorable`。
+- 文件写入方式：在目标目录写入临时文件后原子替换输出路径，使用 lxml 保留命名空间前缀与 `mc:Ignorable`。目标文件被占用导致原子替换失败时，`clean` 返回退出码 `2` 且原文件保持不变，关闭占用程序后重试同一路径。
 
 ## 2. 首行缩进与表格内缩进
 

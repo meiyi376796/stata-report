@@ -33,7 +33,7 @@
 
 | 来源 | 生成方式 | 适用场景 |
 |---|---|---|
-| Word 原生表格 | `python-docx` 写入估计值 | 任务要求表格汇报或基准文档以表格为主 |
+| Word 原生表格 | `python-docx` 写入估计值 | 任务要求以表格汇报或基准文档以表格为主 |
 | Stata 图形文件 | `.do` 内 `graph export "name.png", width(2000) replace` | 趋势图、散点图、分布图等 `twoway`/`histogram` 图形（图形内容不写入文本日志） |
 | 结果窗口截图 | `smcl_preview.py` 读取 `.smcl` 生成 PNG | 基准文档使用结果窗口截图或任务要求截图 |
 
