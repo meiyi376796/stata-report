@@ -97,4 +97,4 @@ python "<SKILL_DIR>/scripts/smcl_preview.py" "run.smcl" --check-log "analysis.ba
 ## 依赖
 
 - 仅标准库可运行的功能：`stata_batch.py`、`docx_style.py measure`、`docx_style.py check`、`smcl_preview.py --check-log`、`smcl_preview.py --to-text`。
-- 第三方依赖：`docx_style.py clean` 需 `lxml`；报告编写需 `python-docx`（含 `lxml`）；`smcl_preview.py` 生成 PNG 需 `Pillow>=8.0` 与等宽字体文件（默认读取工作目录下的 `DejaVuSansMono.ttf`，或用 `--font` 指定路径）；Python 处理 `.xlsx` 按需安装 `openpyxl`（或在 Stata 中使用 `import excel`/`export excel`）。依赖清单见 `<SKILL_DIR>/requirements.txt`。
+- 第三方依赖：`docx_style.py clean` 需 `lxml`；报告编写需 `python-docx`（含 `lxml`）；`smcl_preview.py` 生成 PNG 需 `pillow>=8.0.0` 与等宽字体文件（默认读取工作目录下的 `DejaVuSansMono.ttf`，或用 `--font` 指定路径）；Python 处理 `.xlsx` 按需安装 `openpyxl`（或在 Stata 中使用 `import excel`/`export excel`）。依赖清单见 `<SKILL_DIR>/requirements.txt`。

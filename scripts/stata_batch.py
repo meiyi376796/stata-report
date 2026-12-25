@@ -70,7 +70,7 @@ def find_stata(extra: str | None = None) -> list[str]:
 
 def read_do(path: Path) -> str:
     raw = path.read_bytes()
-    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+    for enc in ("utf-8-sig", "gb18030"):
         try:
             return raw.decode(enc)
         except UnicodeDecodeError:

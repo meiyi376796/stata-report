@@ -856,7 +856,7 @@ def main() -> int:
         epilog="Exit codes: 0=success, 1=log comparison or selection mismatch, 2=input, dependency or font error",
     )
     ap.add_argument("input", help="Input .smcl file (or input text file with --to-text)")
-    ap.add_argument("-o", "--outdir", help="Output directory for PNG images (default: ./.stata_report_work/smcl_figs)")
+    ap.add_argument("-o", "--outdir", help="Output directory for PNG images (default: ./.stata_report/smcl_figs)")
     ap.add_argument("--plan", help="JSON plan file defining output images (one PNG per item)")
     ap.add_argument("--max-lines", type=int, default=45, help="Target line count per PNG when --plan is not used (default: 45)")
     ap.add_argument("--include-prelude", action="store_true", help="Include lines before the first section heading as a prelude section")
@@ -933,7 +933,7 @@ def main() -> int:
 
     lines = SmclParser(raw).parse()
     sections = parse_sections(lines, include_prelude=args.include_prelude)
-    outdir = Path(args.outdir or (Path.cwd() / ".stata_report_work" / "smcl_figs")).resolve()
+    outdir = Path(args.outdir or (Path.cwd() / ".stata_report" / "smcl_figs")).resolve()
 
     def pick_sections(item: dict, item_no: int) -> list[Section]:
         available = [(s.index, s.title) for s in sections]
